@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dark Carnival Companion</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { margin: 0; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="fallback" style="display:none; font-family: system-ui, sans-serif; color: #d8d2e4; background:#14101c; min-height:100vh; padding: 2rem; box-sizing: border-box;">
+  <h1 style="color:#e8b84b;">Dark Carnival Companion couldn't load</h1>
+  <p>This page loads React, Babel, and Tailwind from a CDN at open time, so it needs an internet
+  connection. If you're online and still see this message, the CDN may be temporarily
+  unreachable — try again in a bit, or check the browser console (F12) for the specific error.</p>
+</div>
+
+<script>
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      if (typeof React === 'undefined' || typeof ReactDOM === 'undefined' || typeof Babel === 'undefined') {
+        document.getElementById('root').style.display = 'none';
+        document.getElementById('fallback').style.display = 'block';
+      }
+    }, 1500);
+  });
+</script>
+
+<script type="text/babel" data-presets="react">
+const { useEffect, useMemo, useRef, useState } = React;
+
+const TICKETS = [
+  { name: "The Fool", short: "Fool", emoji: "🃏", color: "#eec964" },
+  { name: "The Magician", short: "Magician", emoji: "🎩", color: "#a678e8" },
+  { name: "The High Priestess", short: "High Priestess", emoji: "🔮", color: "#6f9fe8" },
+  { name: "The Emperor", short: "Emperor", emoji: "👑", color: "#ef9a4e" },
+  { name: "The Lovers", short: "Lovers", emoji: "💕", color: "#ef7fb0" },
+  { name: "The Devil", short: "Devil", emoji: "😈", color: "#e85f5f" },
+  { name: "Strength", short: "Strength", emoji: "🦁", color: "#7fc76f" },
+  { name: "The Hermit", short: "Hermit", emoji: "🏮", color: "#5fc7ae" },
+  { name: "The Star", short: "Star", emoji: "⭐", color: "#66d5ef" },
+  { name: "Wheel of Fortune", short: "Wheel", emoji: "🎡", color: "#d977e0" },
+  { name: "Death", short: "Death", emoji: "💀", color: "#9aa3b5" },
+];
+const TICKET_INFO = new Map(TICKETS.map((t) => [t.name, t]));
+
+const FOOL = "The Fool",
+  MAGE = "The Magician",
+  PRIESTESS = "The High Priestess",
+  EMPEROR = "The Emperor",
+  LOVERS = "The Lovers",
+  DEVIL = "The Devil",
+  STRENGTH = "Strength",
+  HERMIT = "The Hermit",
+  STAR = "The Star",
+  WHEEL = "Wheel of Fortune",
+  DEATH = "Death";
+
+const HEROES = [
+  { name: "Abaddon", slug: "abaddon", tickets: [HERMIT, HERMIT, HERMIT] },
+  { name: "Alchemist", slug: "alchemist", tickets: [DEVIL, LOVERS, STAR] },
+  { name: "Ancient Apparition", slug: "ancient_apparition", tickets: [WHEEL, DEATH, DEATH] },
+  { name: "Anti-Mage", slug: "antimage", tickets: [MAGE, PRIESTESS, EMPEROR] },
+  { name: "Arc Warden", slug: "arc_warden", tickets: [LOVERS, LOVERS, STAR] },
+  { name: "Axe", slug: "axe", tickets: [STRENGTH, STRENGTH, HERMIT] },
+  { name: "Bane", slug: "bane", tickets: [PRIESTESS, PRIESTESS, DEATH] },
+  { name: "Batrider", slug: "batrider", tickets: [LOVERS, LOVERS, WHEEL] },
+  { name: "Beastmaster", slug: "beastmaster", tickets: [DEVIL, LOVERS, LOVERS] },
+  { name: "Bloodseeker", slug: "bloodseeker", tickets: [MAGE, PRIESTESS, WHEEL] },
+  { name: "Bounty Hunter", slug: "bounty_hunter", tickets: [DEVIL, DEVIL, HERMIT] },
+  { name: "Brewmaster", slug: "brewmaster", tickets: [LOVERS, LOVERS, WHEEL] },
+  { name: "Bristleback", slug: "bristleback", tickets: [DEVIL, STRENGTH, STRENGTH] },
+  { name: "Broodmother", slug: "broodmother", tickets: [LOVERS, HERMIT, WHEEL] },
+  { name: "Centaur Warrunner", slug: "centaur", tickets: [EMPEROR, STRENGTH, STRENGTH] },
+  { name: "Chaos Knight", slug: "chaos_knight", tickets: [WHEEL, WHEEL, WHEEL] },
+  { name: "Chen", slug: "chen", tickets: [PRIESTESS, PRIESTESS, EMPEROR] },
+  { name: "Clinkz", slug: "clinkz", tickets: [MAGE, STRENGTH, DEATH] },
+  { name: "Clockwerk", slug: "rattletrap", tickets: [HERMIT, STAR, STAR] },
+  { name: "Crystal Maiden", slug: "crystal_maiden", tickets: [FOOL, FOOL, MAGE] },
+  { name: "Dark Seer", slug: "dark_seer", tickets: [PRIESTESS, PRIESTESS, HERMIT] },
+  { name: "Dark Willow", slug: "dark_willow", tickets: [PRIESTESS, DEVIL, LOVERS] },
+  { name: "Dawnbreaker", slug: "dawnbreaker", tickets: [FOOL, STRENGTH, STAR] },
+  { name: "Dazzle", slug: "dazzle", tickets: [LOVERS, LOVERS, STAR] },
+  { name: "Death Prophet", slug: "death_prophet", tickets: [STAR, WHEEL, DEATH] },
+  { name: "Disruptor", slug: "disruptor", tickets: [FOOL, STAR, STAR] },
+  { name: "Doom", slug: "doom_bringer", tickets: [DEVIL, DEVIL, DEVIL] },
+  { name: "Dragon Knight", slug: "dragon_knight", tickets: [EMPEROR, STRENGTH, DEATH] },
+  { name: "Drow Ranger", slug: "drow_ranger", tickets: [MAGE, MAGE, HERMIT] },
+  { name: "Earth Spirit", slug: "earth_spirit", tickets: [EMPEROR, HERMIT, HERMIT] },
+  { name: "Earthshaker", slug: "earthshaker", tickets: [STRENGTH, STRENGTH, HERMIT] },
+  { name: "Elder Titan", slug: "elder_titan", tickets: [STRENGTH, STRENGTH, HERMIT] },
+  { name: "Ember Spirit", slug: "ember_spirit", tickets: [MAGE, LOVERS, LOVERS] },
+  { name: "Enchantress", slug: "enchantress", tickets: [FOOL, FOOL, STAR] },
+  { name: "Enigma", slug: "enigma", tickets: [PRIESTESS, STAR, STAR] },
+  { name: "Faceless Void", slug: "faceless_void", tickets: [FOOL, STRENGTH, WHEEL] },
+  { name: "Grimstroke", slug: "grimstroke", tickets: [DEVIL, DEVIL, LOVERS] },
+  { name: "Gyrocopter", slug: "gyrocopter", tickets: [FOOL, STRENGTH, STAR] },
+  { name: "Hoodwink", slug: "hoodwink", tickets: [FOOL, MAGE, LOVERS] },
+  { name: "Huskar", slug: "huskar", tickets: [PRIESTESS, DEVIL, HERMIT] },
+  { name: "Invoker", slug: "invoker", tickets: [MAGE, MAGE, DEVIL] },
+  { name: "Io", slug: "wisp", tickets: [FOOL, FOOL, FOOL] },
+  { name: "Jakiro", slug: "jakiro", tickets: [LOVERS, LOVERS, LOVERS] },
+  { name: "Juggernaut", slug: "juggernaut", tickets: [EMPEROR, STRENGTH, STRENGTH] },
+  { name: "Keeper of the Light", slug: "keeper_of_the_light", tickets: [STAR, STAR, STAR] },
+  { name: "Kez", slug: "kez", tickets: [EMPEROR, STRENGTH, STRENGTH] },
+  { name: "Kunkka", slug: "kunkka", tickets: [EMPEROR, EMPEROR, STRENGTH] },
+  { name: "Largo", slug: "largo", tickets: [PRIESTESS, STAR, STAR] },
+  { name: "Legion Commander", slug: "legion_commander", tickets: [EMPEROR, EMPEROR, DEATH] },
+  { name: "Leshrac", slug: "leshrac", tickets: [MAGE, DEVIL, DEVIL] },
+  { name: "Lich", slug: "lich", tickets: [MAGE, DEATH, DEATH] },
+  { name: "Lifestealer", slug: "life_stealer", tickets: [DEVIL, DEVIL, DEATH] },
+  { name: "Lina", slug: "lina", tickets: [MAGE, MAGE, DEVIL] },
+  { name: "Lion", slug: "lion", tickets: [MAGE, DEVIL, DEVIL] },
+  { name: "Lone Druid", slug: "lone_druid", tickets: [LOVERS, HERMIT, HERMIT] },
+  { name: "Luna", slug: "luna", tickets: [EMPEROR, LOVERS, LOVERS] },
+  { name: "Lycan", slug: "lycan", tickets: [STRENGTH, STRENGTH, WHEEL] },
+  { name: "Magnus", slug: "magnataur", tickets: [STRENGTH, STRENGTH, WHEEL] },
+  { name: "Marci", slug: "marci", tickets: [STRENGTH, STRENGTH, HERMIT] },
+  { name: "Mars", slug: "mars", tickets: [EMPEROR, EMPEROR, STRENGTH] },
+  { name: "Medusa", slug: "medusa", tickets: [DEVIL, DEVIL, DEATH] },
+  { name: "Meepo", slug: "meepo", tickets: [MAGE, LOVERS, LOVERS] },
+  { name: "Mirana", slug: "mirana", tickets: [EMPEROR, LOVERS, STAR] },
+  { name: "Monkey King", slug: "monkey_king", tickets: [MAGE, HERMIT, HERMIT] },
+  { name: "Morphling", slug: "morphling", tickets: [HERMIT, WHEEL, WHEEL] },
+  { name: "Muerta", slug: "muerta", tickets: [DEATH, DEATH, DEATH] },
+  { name: "Naga Siren", slug: "naga_siren", tickets: [PRIESTESS, LOVERS, LOVERS] },
+  { name: "Nature's Prophet", slug: "furion", tickets: [MAGE, PRIESTESS, PRIESTESS] },
+  { name: "Necrophos", slug: "necrolyte", tickets: [EMPEROR, DEATH, DEATH] },
+  { name: "Night Stalker", slug: "night_stalker", tickets: [EMPEROR, EMPEROR, WHEEL] },
+  { name: "Nyx Assassin", slug: "nyx_assassin", tickets: [HERMIT, HERMIT, WHEEL] },
+  { name: "Ogre Magi", slug: "ogre_magi", tickets: [FOOL, WHEEL, WHEEL] },
+  { name: "Omniknight", slug: "omniknight", tickets: [PRIESTESS, PRIESTESS, EMPEROR] },
+  { name: "Oracle", slug: "oracle", tickets: [PRIESTESS, PRIESTESS, PRIESTESS] },
+  { name: "Outworld Destroyer", slug: "obsidian_destroyer", tickets: [PRIESTESS, PRIESTESS, DEATH] },
+  { name: "Pangolier", slug: "pangolier", tickets: [DEVIL, WHEEL, WHEEL] },
+  { name: "Phantom Assassin", slug: "phantom_assassin", tickets: [STRENGTH, WHEEL, WHEEL] },
+  { name: "Phantom Lancer", slug: "phantom_lancer", tickets: [MAGE, LOVERS, WHEEL] },
+  { name: "Phoenix", slug: "phoenix", tickets: [FOOL, WHEEL, DEATH] },
+  { name: "Primal Beast", slug: "primal_beast", tickets: [EMPEROR, STRENGTH, STRENGTH] },
+  { name: "Puck", slug: "puck", tickets: [FOOL, FOOL, MAGE] },
+  { name: "Pudge", slug: "pudge", tickets: [FOOL, DEVIL, DEVIL] },
+  { name: "Pugna", slug: "pugna", tickets: [MAGE, STAR, DEATH] },
+  { name: "Queen of Pain", slug: "queenofpain", tickets: [PRIESTESS, DEVIL, DEVIL] },
+  { name: "Razor", slug: "razor", tickets: [DEVIL, EMPEROR, EMPEROR] },
+  { name: "Riki", slug: "riki", tickets: [MAGE, MAGE, DEVIL] },
+  { name: "Ringmaster", slug: "ringmaster", tickets: [FOOL, MAGE, DEATH] },
+  { name: "Rubick", slug: "rubick", tickets: [MAGE, MAGE, MAGE] },
+  { name: "Sand King", slug: "sand_king", tickets: [HERMIT, HERMIT, STAR] },
+  { name: "Shadow Demon", slug: "shadow_demon", tickets: [DEVIL, DEVIL, DEATH] },
+  { name: "Shadow Fiend", slug: "nevermore", tickets: [DEVIL, DEVIL, DEATH] },
+  { name: "Shadow Shaman", slug: "shadow_shaman", tickets: [PRIESTESS, PRIESTESS, HERMIT] },
+  { name: "Silencer", slug: "silencer", tickets: [MAGE, EMPEROR, EMPEROR] },
+  { name: "Skywrath Mage", slug: "skywrath_mage", tickets: [MAGE, MAGE, LOVERS] },
+  { name: "Slardar", slug: "slardar", tickets: [PRIESTESS, STRENGTH, STRENGTH] },
+  { name: "Slark", slug: "slark", tickets: [DEVIL, STRENGTH, WHEEL] },
+  { name: "Snapfire", slug: "snapfire", tickets: [FOOL, LOVERS, STAR] },
+  { name: "Sniper", slug: "sniper", tickets: [STRENGTH, HERMIT, HERMIT] },
+  { name: "Spectre", slug: "spectre", tickets: [MAGE, STRENGTH, STRENGTH] },
+  { name: "Spirit Breaker", slug: "spirit_breaker", tickets: [STRENGTH, WHEEL, WHEEL] },
+  { name: "Storm Spirit", slug: "storm_spirit", tickets: [FOOL, DEVIL, EMPEROR] },
+  { name: "Sven", slug: "sven", tickets: [STRENGTH, STRENGTH, STRENGTH] },
+  { name: "Techies", slug: "techies", tickets: [FOOL, FOOL, DEATH] },
+  { name: "Templar Assassin", slug: "templar_assassin", tickets: [MAGE, PRIESTESS, HERMIT] },
+  { name: "Terrorblade", slug: "terrorblade", tickets: [DEVIL, STRENGTH, DEATH] },
+  { name: "Tidehunter", slug: "tidehunter", tickets: [EMPEROR, HERMIT, HERMIT] },
+  { name: "Timbersaw", slug: "shredder", tickets: [FOOL, FOOL, WHEEL] },
+  { name: "Tinker", slug: "tinker", tickets: [HERMIT, HERMIT, STAR] },
+  { name: "Tiny", slug: "tiny", tickets: [FOOL, STAR, STAR] },
+  { name: "Treant Protector", slug: "treant", tickets: [DEVIL, HERMIT, STAR] },
+  { name: "Troll Warlord", slug: "troll_warlord", tickets: [DEVIL, EMPEROR, STRENGTH] },
+  { name: "Tusk", slug: "tusk", tickets: [STRENGTH, HERMIT, HERMIT] },
+  { name: "Underlord", slug: "abyssal_underlord", tickets: [DEVIL, DEVIL, EMPEROR] },
+  { name: "Undying", slug: "undying", tickets: [HERMIT, DEATH, DEATH] },
+  { name: "Ursa", slug: "ursa", tickets: [EMPEROR, LOVERS, STAR] },
+  { name: "Vengeful Spirit", slug: "vengefulspirit", tickets: [EMPEROR, LOVERS, DEATH] },
+  { name: "Venomancer", slug: "venomancer", tickets: [WHEEL, DEATH, DEATH] },
+  { name: "Viper", slug: "viper", tickets: [HERMIT, HERMIT, WHEEL] },
+  { name: "Visage", slug: "visage", tickets: [LOVERS, LOVERS, DEATH] },
+  { name: "Void Spirit", slug: "void_spirit", tickets: [PRIESTESS, PRIESTESS, HERMIT] },
+  { name: "Warlock", slug: "warlock", tickets: [DEVIL, LOVERS, HERMIT] },
+  { name: "Weaver", slug: "weaver", tickets: [MAGE, STAR, WHEEL] },
+  { name: "Windranger", slug: "windrunner", tickets: [STRENGTH, HERMIT, STAR] },
+  { name: "Winter Wyvern", slug: "winter_wyvern", tickets: [HERMIT, STAR, STAR] },
+  { name: "Witch Doctor", slug: "witch_doctor", tickets: [HERMIT, STAR, DEATH] },
+  { name: "Wraith King", slug: "skeleton_king", tickets: [EMPEROR, EMPEROR, EMPEROR] },
+  { name: "Zeus", slug: "zuus", tickets: [FOOL, FOOL, DEVIL] },
+];
+
+function ticketKey(ticket) {
+  return ticket.short.toLowerCase().replace(/[^a-z]/g, "");
+}
+const TICKET_BY_KEY = new Map(TICKETS.map((t) => [ticketKey(t), t]));
+const HERO_NAMES = new Set(HEROES.map((h) => h.name));
+
+function encodeState(need, preferred, mode) {
+  const parts = [];
+  const needParts = TICKETS.filter((t) => need[t.name] > 0).map((t) => `${ticketKey(t)}:${need[t.name]}`);
+  if (needParts.length) parts.push("t=" + needParts.join(","));
+  if (preferred.size) parts.push("h=" + [...preferred].map(encodeURIComponent).join(","));
+  if (mode === "turbo") parts.push("m=turbo");
+  return parts.join("&");
+}
+
+function decodeState(hash) {
+  const need = Object.fromEntries(TICKETS.map((t) => [t.name, 0]));
+  const preferred = new Set();
+  let mode = "regular";
+  const str = (hash || "").replace(/^#/, "");
+  if (!str) return { need, preferred, mode };
+
+  const params = new URLSearchParams(str);
+  const t = params.get("t");
+  if (t) {
+    for (const pair of t.split(",")) {
+      const [key, val] = pair.split(":");
+      const ticket = TICKET_BY_KEY.get(key);
+      const n = parseInt(val, 10);
+      if (ticket && Number.isFinite(n) && n >= 0) need[ticket.name] = n;
+    }
+  }
+  const h = params.get("h");
+  if (h) {
+    for (const raw of h.split(",")) {
+      const name = decodeURIComponent(raw);
+      if (HERO_NAMES.has(name)) preferred.add(name);
+    }
+  }
+  if (params.get("m") === "turbo") mode = "turbo";
+  return { need, preferred, mode };
+}
+
+function portraitUrl(hero) {
+  return `https://cdn.cloudflare.steamstatic.com/apps/dota2/images/dota_react/heroes/${hero.slug}.png`;
+}
+
+function ticketCounts(tickets) {
+  const m = new Map();
+  for (const t of tickets) m.set(t, (m.get(t) || 0) + 1);
+  return m;
+}
+
+function heroYield(hero, mode) {
+  const counts = ticketCounts(hero.tickets);
+  if (mode !== "turbo") return counts;
+  const scaled = new Map();
+  for (const [t, c] of counts) scaled.set(t, c * (2 / 3));
+  return scaled;
+}
+
+function usefulness(hero, need, mode) {
+  const counts = heroYield(hero, mode);
+  let u = 0;
+  for (const [t, c] of counts) u += Math.min(c, need[t] || 0);
+  return u;
+}
+
+function rankBest(pool, remaining, mode) {
+  let bestU = 0;
+  for (const hero of pool) {
+    const u = usefulness(hero, remaining, mode);
+    if (u > bestU) bestU = u;
+  }
+  if (bestU <= 0) return null;
+  const tied = pool.filter((h) => usefulness(h, remaining, mode) === bestU).sort((a, b) => a.name.localeCompare(b.name));
+  return { winner: tied[0], tied, bestU };
+}
+
+function computePlan(need, preferred, mode) {
+  const remaining = { ...need };
+  const planMap = new Map();
+  const alternatesMap = new Map();
+  const order = [];
+  let iterations = 0;
+  const maxIterations = 5000;
+
+  const preferredHeroes = preferred && preferred.size > 0 ? HEROES.filter((h) => preferred.has(h.name)) : [];
+
+  while (Object.values(remaining).some((v) => v > 0.001) && iterations < maxIterations) {
+    const result = (preferredHeroes.length > 0 && rankBest(preferredHeroes, remaining, mode)) || rankBest(HEROES, remaining, mode);
+    if (!result) break;
+    const { winner, tied } = result;
+
+    if (!alternatesMap.has(winner.name)) alternatesMap.set(winner.name, new Set());
+    for (const h of tied) {
+      if (h.name !== winner.name) alternatesMap.get(winner.name).add(h.name);
+    }
+
+    const counts = heroYield(winner, mode);
+    for (const [t, c] of counts) remaining[t] = Math.max(0, (remaining[t] || 0) - c);
+    if (!planMap.has(winner.name)) {
+      planMap.set(winner.name, 0);
+      order.push(winner);
+    }
+    planMap.set(winner.name, planMap.get(winner.name) + 1);
+    iterations++;
+  }
+  return { planMap, alternatesMap, order, remaining, totalWins: iterations };
+}
+
+function HeroPortrait({ hero }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <div className="w-full aspect-video flex items-center justify-center text-2xl font-bold text-[#8f86a3] bg-[#1e1828]">
+        {hero.name[0]}
+      </div>
+    );
+  }
+  return (
+    <img
+      className="w-full aspect-video object-cover block"
+      src={portraitUrl(hero)}
+      alt={hero.name}
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function HeroCard({ hero, need, wins, dimmed, isPreferred, onTogglePreferred }) {
+  const ring = wins > 0 ? "border-[#e8b84b]/60 shadow-[0_0_12px_rgba(232,184,75,0.15)]" : "border-[#3a3049]";
+  return (
+    <div className={`relative rounded-[10px] border overflow-hidden bg-[#241c31] transition-opacity ${dimmed ? "opacity-40 hover:opacity-100" : "opacity-100"} ${ring}`}>
+      <button
+        onClick={() => onTogglePreferred(hero.name)}
+        title={isPreferred ? "Remove from preferred heroes" : "Mark as a hero you plan to farm"}
+        className="absolute top-1.5 left-1.5 z-10 w-6 h-6 rounded-full flex items-center justify-center text-sm leading-none"
+        style={{
+          background: isPreferred ? "#e8b84b" : "rgba(20,16,28,0.65)",
+          color: isPreferred ? "#14101c" : "#c9c2d6",
+        }}
+      >
+        {isPreferred ? "★" : "☆"}
+      </button>
+      {wins > 0 && (
+        <div className="absolute top-1.5 right-1.5 z-10 rounded-full bg-[#e8b84b] text-[#14101c] text-xs font-bold px-2 py-0.5 shadow">
+          ×{wins}
+        </div>
+      )}
+      <HeroPortrait hero={hero} />
+      <div className="px-[10px] pt-[7px] pb-1 font-semibold text-sm whitespace-nowrap overflow-hidden text-ellipsis text-[#d8d2e4]">
+        {hero.name}
+      </div>
+      <div className="flex flex-wrap gap-1 px-2 pb-[10px]">
+        {hero.tickets.map((t, i) => {
+          const info = TICKET_INFO.get(t);
+          const matched = (need[t] || 0) > 0;
+          return (
+            <span
+              key={i}
+              title={t}
+              className="inline-flex items-center gap-1 rounded-full px-[7px] py-[2px] text-[0.72rem] border"
+              style={{
+                borderColor: matched ? info.color : `${info.color}80`,
+                background: matched ? `${info.color}52` : `${info.color}24`,
+                color: matched ? "#fff" : "#d8d2e4",
+                fontWeight: matched ? 600 : 400,
+              }}
+            >
+              <span className="text-[0.8em]">{info.emoji}</span>
+              <span>{info.short}</span>
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function TicketStepper({ ticket, value, onChange }) {
+  const active = value > 0;
+  return (
+    <div
+      className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2"
+      style={{
+        borderColor: active ? ticket.color : "#3a3049",
+        background: active ? `${ticket.color}22` : "#1e1828",
+      }}
+    >
+      <span className="flex items-center gap-1.5 text-sm truncate" style={{ color: active ? "#fff" : "#d8d2e4" }}>
+        <span>{ticket.emoji}</span>
+        {ticket.short}
+      </span>
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          onClick={() => onChange(Math.max(0, value - 1))}
+          className="w-6 h-6 rounded-md border border-[#3a3049] text-[#d8d2e4] hover:border-[#8f86a3] leading-none"
+        >
+          −
+        </button>
+        <input
+          type="number"
+          min="0"
+          value={value}
+          onChange={(e) => onChange(Math.max(0, parseInt(e.target.value, 10) || 0))}
+          className="w-10 text-center bg-transparent outline-none text-[#d8d2e4] [appearance:textfield]"
+        />
+        <button
+          onClick={() => onChange(value + 1)}
+          className="w-6 h-6 rounded-md border border-[#3a3049] text-[#d8d2e4] hover:border-[#8f86a3] leading-none"
+        >
+          +
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PreferredHeroPicker({ preferred, onAdd, onRemove }) {
+  const [pending, setPending] = useState("");
+  const available = HEROES.filter((h) => !preferred.has(h.name));
+
+  const tryAdd = () => {
+    const match = available.find((h) => h.name.toLowerCase() === pending.trim().toLowerCase());
+    if (match) {
+      onAdd(match.name);
+      setPending("");
+    }
+  };
+
+  return (
+    <div className="mt-3">
+      <div className="flex items-center gap-2">
+        <input
+          list="hero-datalist"
+          value={pending}
+          onChange={(e) => setPending(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              tryAdd();
+            }
+          }}
+          onBlur={tryAdd}
+          placeholder="Add a hero you plan to farm…"
+          className="flex-1 max-w-[320px] px-3 py-[7px] rounded-lg border border-[#3a3049] bg-[#1e1828] text-[#d8d2e4] outline-none focus:border-[#e8b84b]"
+        />
+        <datalist id="hero-datalist">
+          {available.map((h) => (
+            <option key={h.name} value={h.name} />
+          ))}
+        </datalist>
+        <button
+          onClick={tryAdd}
+          className="px-3 py-1.5 rounded-lg border border-[#3a3049] text-[#d8d2e4] hover:border-[#e8b84b] shrink-0"
+        >
+          Add
+        </button>
+      </div>
+      {preferred.size > 0 && (
+        <div className="flex flex-wrap gap-1.5 mt-2">
+          {[...preferred].map((name) => (
+            <span
+              key={name}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#e8b84b]/60 bg-[#e8b84b]/15 text-[#e8b84b] text-sm px-2.5 py-1"
+            >
+              ★ {name}
+              <button onClick={() => onRemove(name)} className="hover:text-white leading-none" title="Remove">
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <p className="mt-1.5 mb-0 text-[0.82rem] text-[#8f86a3]">
+        Preferred heroes are farmed first whenever they can still help. Other heroes only get suggested for tickets your
+        preferred heroes can't cover. You can also toggle any hero's ★ directly on its card below.
+      </p>
+    </div>
+  );
+}
+
+function Section({ title, count, color, heroes, need, winsMap, dimmed, preferred, onTogglePreferred }) {
+  if (heroes.length === 0) return null;
+  return (
+    <section className="mt-6 first:mt-0">
+      <h2 className="mt-0 mb-3 text-[1.05rem] font-semibold uppercase tracking-wider" style={{ color }}>
+        {title} <span className="ml-1.5 font-normal opacity-70">{count}</span>
+      </h2>
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(148px,1fr))]">
+        {heroes.map((hero) => (
+          <HeroCard
+            key={hero.name}
+            hero={hero}
+            need={need}
+            wins={winsMap.get(hero.name) || 0}
+            dimmed={dimmed}
+            isPreferred={preferred.has(hero.name)}
+            onTogglePreferred={onTogglePreferred}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function BookmarkBar({ shareUrl }) {
+  const [copied, setCopied] = useState(false);
+  const inputRef = useRef(null);
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch (e) {
+      if (inputRef.current) {
+        inputRef.current.focus();
+        inputRef.current.select();
+      }
+    }
+  };
+
+  return (
+    <div className="mt-3">
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-sm text-[#8f86a3] shrink-0">Bookmark this setup:</span>
+        <input
+          ref={inputRef}
+          readOnly
+          value={shareUrl}
+          onFocus={(e) => e.target.select()}
+          className="flex-1 min-w-[200px] px-3 py-[7px] rounded-lg border border-[#3a3049] bg-[#1e1828] text-[#d8d2e4] text-sm outline-none focus:border-[#e8b84b]"
+        />
+        <button
+          onClick={copyLink}
+          className="px-3 py-1.5 rounded-lg border border-[#3a3049] text-[#d8d2e4] hover:border-[#e8b84b] shrink-0 text-sm"
+        >
+          {copied ? "Copied!" : "Copy link"}
+        </button>
+      </div>
+      <p className="mt-1.5 mb-0 text-[0.8rem] text-[#8f86a3]">
+        This link updates live as you change ticket needs, preferred heroes, and mode. Press Ctrl+D / Cmd+D to
+        bookmark it, or copy it to save/share — reopening it restores this exact setup. Everything's stored in the
+        link itself, nothing is saved on a server.
+      </p>
+    </div>
+  );
+}
+
+function DarkCarnivalCompanion() {
+  const initial = useMemo(() => decodeState(typeof window !== "undefined" ? window.location.hash : ""), []);
+  const [need, setNeed] = useState(() => initial.need);
+  const [preferred, setPreferred] = useState(() => initial.preferred);
+  const [mode, setMode] = useState(() => initial.mode);
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    const encoded = encodeState(need, preferred, mode);
+    const newHash = encoded ? "#" + encoded : "";
+    if (window.location.hash !== newHash) {
+      try {
+        const base = window.location.pathname + window.location.search;
+        window.history.replaceState(null, "", newHash ? base + newHash : base);
+      } catch (e) {
+        // Some browsers restrict history.replaceState on file:// URLs in rare
+        // configurations; the app still works, it just won't auto-update the
+        // address bar. The Bookmark bar's "Copy link" button still works.
+      }
+    }
+  }, [need, preferred, mode]);
+
+  const shareUrl = useMemo(() => {
+    const encoded = encodeState(need, preferred, mode);
+    const base = typeof window !== "undefined" ? window.location.href.split("#")[0] : "";
+    return encoded ? `${base}#${encoded}` : base;
+  }, [need, preferred, mode]);
+
+  const setNeedFor = (name, value) => setNeed((prev) => ({ ...prev, [name]: value }));
+  const clearNeeds = () => setNeed(Object.fromEntries(TICKETS.map((t) => [t.name, 0])));
+
+  const addPreferred = (name) => setPreferred((prev) => new Set(prev).add(name));
+  const removePreferred = (name) =>
+    setPreferred((prev) => {
+      const next = new Set(prev);
+      next.delete(name);
+      return next;
+    });
+  const togglePreferred = (name) => (preferred.has(name) ? removePreferred(name) : addPreferred(name));
+
+  const needsTotal = useMemo(() => Object.values(need).reduce((a, b) => a + b, 0), [need]);
+
+  const plan = useMemo(
+    () => (needsTotal > 0 ? computePlan(need, preferred, mode) : null),
+    [need, needsTotal, preferred, mode]
+  );
+  const winsMap = plan ? plan.planMap : new Map();
+  const alternatesMap = plan ? plan.alternatesMap : new Map();
+
+  const query = search.trim().toLowerCase();
+  const matchesSearch = (h) => !query || h.name.toLowerCase().includes(query);
+
+  let sections;
+  if (needsTotal === 0) {
+    sections = (
+      <Section
+        title="All heroes"
+        count={HEROES.length}
+        color="#e8b84b"
+        heroes={HEROES.filter(matchesSearch)}
+        need={need}
+        winsMap={winsMap}
+        dimmed={false}
+        preferred={preferred}
+        onTogglePreferred={togglePreferred}
+      />
+    );
+  } else {
+    const usefulnessMap = new Map(HEROES.map((h) => [h.name, usefulness(h, need, mode)]));
+    const sorted = HEROES.slice().sort((a, b) => {
+      const ua = usefulnessMap.get(a.name),
+        ub = usefulnessMap.get(b.name);
+      if (ub !== ua) return ub - ua;
+      const wa = winsMap.get(a.name) || 0,
+        wb = winsMap.get(b.name) || 0;
+      if (wb !== wa) return wb - wa;
+      return a.name.localeCompare(b.name);
+    });
+
+    const farmPlan = sorted.filter((h) => (winsMap.get(h.name) || 0) > 0).filter(matchesSearch);
+
+    const partialNames = new Set();
+    for (const names of alternatesMap.values()) for (const n of names) partialNames.add(n);
+    for (const name of winsMap.keys()) partialNames.delete(name);
+    const partialMatches = sorted.filter((h) => partialNames.has(h.name)).filter(matchesSearch);
+
+    const otherUseful = sorted
+      .filter((h) => !winsMap.has(h.name) && !partialNames.has(h.name) && usefulnessMap.get(h.name) > 0)
+      .filter(matchesSearch);
+    const notUseful = sorted.filter((h) => usefulnessMap.get(h.name) === 0).filter(matchesSearch);
+
+    sections = (
+      <>
+        <Section
+          title="Farming plan"
+          count={`${plan.totalWins} ${mode === "turbo" ? "turbo games (expected)" : "wins"}`}
+          color="#e8b84b"
+          heroes={farmPlan}
+          need={need}
+          winsMap={winsMap}
+          dimmed={false}
+          preferred={preferred}
+          onTogglePreferred={togglePreferred}
+        />
+        <Section
+          title="Partial matches"
+          count={partialMatches.length}
+          color="#c9a5e0"
+          heroes={partialMatches}
+          need={need}
+          winsMap={winsMap}
+          dimmed={false}
+          preferred={preferred}
+          onTogglePreferred={togglePreferred}
+        />
+        <Section
+          title="Other useful heroes"
+          count={otherUseful.length}
+          color="#8f86a3"
+          heroes={otherUseful}
+          need={need}
+          winsMap={winsMap}
+          dimmed={false}
+          preferred={preferred}
+          onTogglePreferred={togglePreferred}
+        />
+        <Section
+          title="Not currently useful"
+          count={notUseful.length}
+          color="#8f86a3"
+          heroes={notUseful}
+          need={need}
+          winsMap={winsMap}
+          dimmed={true}
+          preferred={preferred}
+          onTogglePreferred={togglePreferred}
+        />
+      </>
+    );
+  }
+
+  return (
+    <div
+      className="min-h-screen text-[#d8d2e4]"
+      style={{
+        background:
+          "radial-gradient(ellipse 80% 50% at 50% -10%, rgba(168,60,90,0.25), transparent), radial-gradient(ellipse 60% 40% at 85% 10%, rgba(90,50,140,0.2), transparent), #14101c",
+        fontFamily: "'Segoe UI', system-ui, Avenir, Helvetica, Arial, sans-serif",
+      }}
+    >
+      <div className="max-w-[1200px] mx-auto px-5 pt-6 pb-12">
+        <header>
+          <h1 className="m-0 text-[1.9rem] tracking-wide text-[#e8b84b]" style={{ textShadow: "0 0 24px rgba(232,184,75,0.25)" }}>
+            Dark Carnival Companion
+          </h1>
+          <p className="mt-1.5 mb-0 text-[#8f86a3]">
+            Enter how many of each ticket you still need — we'll work out an efficient farming order.
+          </p>
+          <BookmarkBar shareUrl={shareUrl} />
+        </header>
+
+        <div
+          className="sticky top-0 z-10 -mx-5 mt-5 mb-6 px-5 py-3.5 border-b border-[#3a3049]"
+          style={{ background: "rgba(20,16,28,0.88)", backdropFilter: "blur(8px)" }}
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+            {TICKETS.map((t) => (
+              <TicketStepper key={t.name} ticket={t} value={need[t.name]} onChange={(v) => setNeedFor(t.name, v)} />
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2.5 mt-3 flex-wrap">
+            <span className="text-sm text-[#8f86a3]">Farm via:</span>
+            <div className="inline-flex rounded-lg border border-[#3a3049] overflow-hidden text-sm">
+              <button
+                onClick={() => setMode("regular")}
+                className="px-3 py-1.5"
+                style={{
+                  background: mode === "regular" ? "#e8b84b" : "#1e1828",
+                  color: mode === "regular" ? "#14101c" : "#d8d2e4",
+                  fontWeight: mode === "regular" ? 600 : 400,
+                }}
+              >
+                Regular wins
+              </button>
+              <button
+                onClick={() => setMode("turbo")}
+                className="px-3 py-1.5 border-l border-[#3a3049]"
+                style={{
+                  background: mode === "turbo" ? "#e8b84b" : "#1e1828",
+                  color: mode === "turbo" ? "#14101c" : "#d8d2e4",
+                  fontWeight: mode === "turbo" ? 600 : 400,
+                }}
+              >
+                Turbo wins
+              </button>
+            </div>
+            <span className="text-[0.8rem] text-[#8f86a3]">
+              {mode === "regular"
+                ? "A regular win awards all 3 of a hero's tickets."
+                : "A turbo win awards 2 of the 3 at random — the plan below uses expected values, so treat it as an average, not a guarantee."}
+            </span>
+          </div>
+
+          <PreferredHeroPicker preferred={preferred} onAdd={addPreferred} onRemove={removePreferred} />
+
+          {needsTotal > 0 && (
+            <div className="flex items-center justify-between gap-3 mt-3 text-[0.92rem] text-[#8f86a3]">
+              <span>
+                Recommended plan: <strong className="text-[#e8b84b]">{plan.totalWins}</strong>{" "}
+                {mode === "turbo" ? "turbo games (expected)" : "wins"} across{" "}
+                <strong className="text-[#e8b84b]">{plan.planMap.size}</strong> hero{plan.planMap.size === 1 ? "" : "es"} to cover{" "}
+                {needsTotal} needed ticket{needsTotal === 1 ? "" : "s"}.
+              </span>
+              <button
+                onClick={clearNeeds}
+                className="px-3 py-1 rounded-md border border-[#3a3049] text-[#8f86a3] hover:text-[#d8d2e4] hover:border-[#8f86a3] shrink-0"
+              >
+                Clear needs
+              </button>
+            </div>
+          )}
+
+          <input
+            className="mt-3 w-full max-w-[320px] px-3 py-[7px] rounded-lg border border-[#3a3049] bg-[#1e1828] text-[#d8d2e4] outline-none focus:border-[#e8b84b]"
+            placeholder="Search heroes…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+
+        {sections}
+
+        <footer className="mt-10 pt-4 border-t border-[#3a3049] text-[0.85rem] text-[#8f86a3] space-y-1">
+          <p className="m-0">
+            A regular win awards all 3 of a hero's tickets; a regular loss awards 1 at random. A turbo win awards 2 of the
+            3 at random. This plan assumes every farmed game is a win in your selected mode — treat the game count as a
+            best case, not a guarantee. Turbo's count is additionally an expected value, since which 2 tickets you get is
+            random each game — actual games needed will vary above and below it.
+          </p>
+          <p className="m-0">
+            The farming order is a greedy best-next-hero heuristic (always farm whichever hero currently helps most,
+            preferring your starred heroes first), which is very close to optimal for this kind of problem but not
+            mathematically guaranteed minimal.
+          </p>
+          <p className="m-0">
+            "Partial matches" are heroes that were exactly as useful as an actual farming-plan pick at some step along
+            the way — real substitutes, not just heroes that happen to help a little. If you're only farming a single
+            ticket type, any of them is a fully interchangeable swap for the plan pick. If you're farming several
+            ticket types at once, a tied hero can still cover a different mix of those types, so swapping one in may
+            shift what the rest of the plan ends up needing.
+          </p>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<DarkCarnivalCompanion />);
+</script>
+</body>
+</html>
