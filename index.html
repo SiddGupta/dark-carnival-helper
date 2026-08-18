@@ -4,6 +4,10 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Dark Carnival Companion</title>
+<!-- Pinned to specific versions on purpose: unversioned CDN URLs (e.g. .../react@18/...)
+     silently resolve to whatever is newest, and a library shipping a breaking new
+     major version (as @babel/standalone did, jumping to 8.x) can break this page
+     with no warning. Pinning avoids that. -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
@@ -192,17 +196,23 @@ const HEROES = [
   { name: "Zeus", slug: "zuus", tickets: [FOOL, FOOL, DEVIL] },
 ];
 
+// Bookmarking: the whole app's state (ticket needs, preferred heroes, farm
+// mode) is encoded into the URL hash (e.g. #t=star:2,fool:1&h=Clockwerk&m=turbo)
+// and kept in sync as you make changes. Since this is a static file with no
+// server, the hash is the only place state can live — bookmarking the page
+// (or copying/sharing the link) captures a snapshot you can reopen exactly.
 function ticketKey(ticket) {
   return ticket.short.toLowerCase().replace(/[^a-z]/g, "");
 }
 const TICKET_BY_KEY = new Map(TICKETS.map((t) => [ticketKey(t), t]));
 const HERO_NAMES = new Set(HEROES.map((h) => h.name));
 
-function encodeState(need, preferred, mode) {
+function encodeState(need, preferred, mode, ignored) {
   const parts = [];
   const needParts = TICKETS.filter((t) => need[t.name] > 0).map((t) => `${ticketKey(t)}:${need[t.name]}`);
   if (needParts.length) parts.push("t=" + needParts.join(","));
   if (preferred.size) parts.push("h=" + [...preferred].map(encodeURIComponent).join(","));
+  if (ignored && ignored.size) parts.push("i=" + [...ignored].map(encodeURIComponent).join(","));
   if (mode === "turbo") parts.push("m=turbo");
   return parts.join("&");
 }
@@ -210,9 +220,10 @@ function encodeState(need, preferred, mode) {
 function decodeState(hash) {
   const need = Object.fromEntries(TICKETS.map((t) => [t.name, 0]));
   const preferred = new Set();
+  const ignored = new Set();
   let mode = "regular";
   const str = (hash || "").replace(/^#/, "");
-  if (!str) return { need, preferred, mode };
+  if (!str) return { need, preferred, ignored, mode };
 
   const params = new URLSearchParams(str);
   const t = params.get("t");
@@ -231,8 +242,15 @@ function decodeState(hash) {
       if (HERO_NAMES.has(name)) preferred.add(name);
     }
   }
+  const i = params.get("i");
+  if (i) {
+    for (const raw of i.split(",")) {
+      const name = decodeURIComponent(raw);
+      if (HERO_NAMES.has(name)) ignored.add(name);
+    }
+  }
   if (params.get("m") === "turbo") mode = "turbo";
-  return { need, preferred, mode };
+  return { need, preferred, ignored, mode };
 }
 
 function portraitUrl(hero) {
@@ -244,6 +262,13 @@ function ticketCounts(tickets) {
   for (const t of tickets) m.set(t, (m.get(t) || 0) + 1);
   return m;
 }
+
+// A regular win awards all 3 of a hero's tickets (deterministic). A turbo
+// win awards 2 of the 3, chosen randomly. By linearity of expectation, the
+// expected number of copies of a given ticket type from one turbo win is
+// exactly (2/3) * however many copies that hero has — true regardless of
+// the exact randomization mechanic (with- or without-replacement give the
+// same expectation), so this holds up without needing to simulate the roll.
 function heroYield(hero, mode) {
   const counts = ticketCounts(hero.tickets);
   if (mode !== "turbo") return counts;
@@ -258,6 +283,13 @@ function usefulness(hero, need, mode) {
   for (const [t, c] of counts) u += Math.min(c, need[t] || 0);
   return u;
 }
+
+// Finds every hero in `pool` tied for the highest usefulness against the
+// current remaining need — not just a single winner. This is what makes
+// "2 Star needed" surface every hero that covers 2 Star tickets (Clockwerk,
+// Winter Wyvern, Enigma, Largo, ...), not only the ones with an identical
+// 3-ticket set. The alphabetically-first hero is used as the actual pick so
+// the simulation stays deterministic; the rest are recorded as alternates.
 function rankBest(pool, remaining, mode) {
   let bestU = 0;
   for (const hero of pool) {
@@ -268,8 +300,17 @@ function rankBest(pool, remaining, mode) {
   const tied = pool.filter((h) => usefulness(h, remaining, mode) === bestU).sort((a, b) => a.name.localeCompare(b.name));
   return { winner: tied[0], tied, bestU };
 }
-function pickForRound(remaining, mode, preferredHeroes) {
-  const global = rankBest(HEROES, remaining, mode);
+
+// Picks who to farm this round. Always computes the single best possible
+// usefulness across the ENTIRE roster first — a preferred hero only gets to
+// take the pick if it actually ties that top value, not just because it's
+// merely useful. This is what stops a preferred hero with 1 copy of a
+// ticket from hogging every round when some other hero has 2 or 3 copies of
+// that same ticket and would clear the need in far fewer games; the
+// preferred hero still gets used, just for the round(s) where it's genuinely
+// as good as anything else, rather than every round it's useful at all.
+function pickForRound(remaining, mode, preferredHeroes, pool) {
+  const global = rankBest(pool, remaining, mode);
   if (!global) return null;
   if (preferredHeroes.length > 0) {
     const preferredAtTop = preferredHeroes.filter((h) => usefulness(h, remaining, mode) === global.bestU);
@@ -280,7 +321,34 @@ function pickForRound(remaining, mode, preferredHeroes) {
   }
   return global;
 }
-function computePlan(need, preferred, mode) {
+
+// Greedy heuristic: repeatedly farm whichever hero currently contributes the
+// most useful tickets toward the remaining needs (in turbo mode, "most
+// useful" means highest expected value). Preferred heroes get first pick
+// only when they're tied for the best possible option that round — see
+// pickForRound. Not a mathematically guaranteed minimum, but a strong
+// practical approximation for this kind of covering problem. In turbo mode
+// this plan is itself an expectation — actual games will vary above and
+// below it.
+//
+// When guaranteePreferred is on, every preferred hero that contributes
+// anything at all toward the ORIGINAL need gets one forced win up front,
+// before the normal greedy loop runs — even if it never once ties for the
+// best pick. This trades some efficiency (it can add a redundant game or
+// two) for a guarantee: if you starred it and it's useful for anything you
+// need, it will show up in the plan.
+//
+// `pool` is the set of heroes eligible to be picked at all — this is where
+// ignored heroes get excluded, before ranking or tie-breaking ever sees
+// them, so they can never be suggested even as a "perfect" match.
+//
+// Note on alternates: when a need spans more than one ticket type at once,
+// two tied heroes can still differ in *which* types they cover this round
+// (e.g. one leans Fool, the other leans Star) even though their totals
+// match. Swapping in an alternate is always safe for a need of a single
+// ticket type; with multiple simultaneous needs it's a good option but may
+// shift what gets covered on later steps.
+function computePlan(need, preferred, mode, guaranteePreferred, pool) {
   const remaining = { ...need };
   const planMap = new Map();
   const alternatesMap = new Map();
@@ -288,10 +356,25 @@ function computePlan(need, preferred, mode) {
   let iterations = 0;
   const maxIterations = 5000;
 
-  const preferredHeroes = preferred && preferred.size > 0 ? HEROES.filter((h) => preferred.has(h.name)) : [];
+  const activePool = pool || HEROES;
+  const preferredHeroes = preferred && preferred.size > 0 ? activePool.filter((h) => preferred.has(h.name)) : [];
+
+  if (guaranteePreferred) {
+    for (const hero of preferredHeroes) {
+      // Eligibility is checked against the ORIGINAL need, not the evolving
+      // remaining, so every preferred hero that's useful for anything gets
+      // its guaranteed game regardless of what order they're processed in.
+      if (usefulness(hero, need, mode) <= 0) continue;
+      const counts = heroYield(hero, mode);
+      for (const [t, c] of counts) remaining[t] = Math.max(0, (remaining[t] || 0) - c);
+      planMap.set(hero.name, (planMap.get(hero.name) || 0) + 1);
+      order.push(hero);
+      iterations++;
+    }
+  }
 
   while (Object.values(remaining).some((v) => v > 0.001) && iterations < maxIterations) {
-    const result = pickForRound(remaining, mode, preferredHeroes);
+    const result = pickForRound(remaining, mode, preferredHeroes, activePool);
     if (!result) break;
     const { winner, tied } = result;
 
@@ -332,21 +415,30 @@ function HeroPortrait({ hero }) {
   );
 }
 
-function HeroCard({ hero, need, wins, dimmed, isPreferred, onTogglePreferred }) {
+function HeroCard({ hero, need, wins, dimmed, isPreferred, onTogglePreferred, onIgnore }) {
   const ring = wins > 0 ? "border-[#e8b84b]/60 shadow-[0_0_12px_rgba(232,184,75,0.15)]" : "border-[#3a3049]";
   return (
     <div className={`relative rounded-[10px] border overflow-hidden bg-[#241c31] transition-opacity ${dimmed ? "opacity-40 hover:opacity-100" : "opacity-100"} ${ring}`}>
-      <button
-        onClick={() => onTogglePreferred(hero.name)}
-        title={isPreferred ? "Remove from preferred heroes" : "Mark as a hero you plan to farm"}
-        className="absolute top-1.5 left-1.5 z-10 w-6 h-6 rounded-full flex items-center justify-center text-sm leading-none"
-        style={{
-          background: isPreferred ? "#e8b84b" : "rgba(20,16,28,0.65)",
-          color: isPreferred ? "#14101c" : "#c9c2d6",
-        }}
-      >
-        {isPreferred ? "★" : "☆"}
-      </button>
+      <div className="absolute top-1.5 left-1.5 z-10 flex gap-1">
+        <button
+          onClick={() => onTogglePreferred(hero.name)}
+          title={isPreferred ? "Remove from preferred heroes" : "Mark as a hero you plan to farm"}
+          className="w-6 h-6 rounded-full flex items-center justify-center text-sm leading-none"
+          style={{
+            background: isPreferred ? "#e8b84b" : "rgba(20,16,28,0.65)",
+            color: isPreferred ? "#14101c" : "#c9c2d6",
+          }}
+        >
+          {isPreferred ? "★" : "☆"}
+        </button>
+        <button
+          onClick={() => onIgnore(hero.name)}
+          title="Ignore this hero — never suggest it, even as a perfect match"
+          className="w-6 h-6 rounded-full flex items-center justify-center text-xs leading-none bg-[rgba(20,16,28,0.65)] text-[#c9c2d6] hover:bg-[#e85f5f] hover:text-white"
+        >
+          🚫
+        </button>
+      </div>
       {wins > 0 && (
         <div className="absolute top-1.5 right-1.5 z-10 rounded-full bg-[#e8b84b] text-[#14101c] text-xs font-bold px-2 py-0.5 shadow">
           ×{wins}
@@ -421,7 +513,7 @@ function TicketStepper({ ticket, value, onChange }) {
   );
 }
 
-function PreferredHeroPicker({ preferred, onAdd, onRemove }) {
+function PreferredHeroPicker({ preferred, onAdd, onRemove, guaranteePreferred, onToggleGuarantee }) {
   const [pending, setPending] = useState("");
   const available = HEROES.filter((h) => !preferred.has(h.name));
 
@@ -477,6 +569,19 @@ function PreferredHeroPicker({ preferred, onAdd, onRemove }) {
           ))}
         </div>
       )}
+      <label className="flex items-start gap-2 mt-2.5 text-[0.82rem] text-[#8f86a3] cursor-pointer">
+        <input
+          type="checkbox"
+          checked={guaranteePreferred}
+          onChange={(e) => onToggleGuarantee(e.target.checked)}
+          className="mt-0.5 accent-[#e8b84b]"
+        />
+        <span>
+          Guarantee every preferred hero appears at least once if it's useful for anything you need — even if that
+          means an extra, less-efficient game. Off by default (preferred heroes still get first pick on ties, but
+          only show up if they're truly among the best options).
+        </span>
+      </label>
       <p className="mt-1.5 mb-0 text-[0.82rem] text-[#8f86a3]">
         Preferred heroes get first pick whenever they're tied for the most efficient option that round — they won't
         get shoved aside by an equally-good alternative, but they also won't hog every round if some other hero gives
@@ -486,7 +591,72 @@ function PreferredHeroPicker({ preferred, onAdd, onRemove }) {
   );
 }
 
-function Section({ title, count, color, heroes, need, winsMap, dimmed, preferred, onTogglePreferred }) {
+function IgnoredHeroPicker({ ignored, onAdd, onRemove }) {
+  const [pending, setPending] = useState("");
+  const available = HEROES.filter((h) => !ignored.has(h.name));
+
+  const tryAdd = () => {
+    const match = available.find((h) => h.name.toLowerCase() === pending.trim().toLowerCase());
+    if (match) {
+      onAdd(match.name);
+      setPending("");
+    }
+  };
+
+  return (
+    <div className="mt-3">
+      <div className="flex items-center gap-2">
+        <input
+          list="ignore-hero-datalist"
+          value={pending}
+          onChange={(e) => setPending(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              tryAdd();
+            }
+          }}
+          onBlur={tryAdd}
+          placeholder="Add a hero to never suggest…"
+          className="flex-1 max-w-[320px] px-3 py-[7px] rounded-lg border border-[#3a3049] bg-[#1e1828] text-[#d8d2e4] outline-none focus:border-[#e85f5f]"
+        />
+        <datalist id="ignore-hero-datalist">
+          {available.map((h) => (
+            <option key={h.name} value={h.name} />
+          ))}
+        </datalist>
+        <button
+          onClick={tryAdd}
+          className="px-3 py-1.5 rounded-lg border border-[#3a3049] text-[#d8d2e4] hover:border-[#e85f5f] shrink-0"
+        >
+          Add
+        </button>
+      </div>
+      {ignored.size > 0 && (
+        <div className="flex flex-wrap gap-1.5 mt-2">
+          {[...ignored].map((name) => (
+            <span
+              key={name}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#e85f5f]/60 bg-[#e85f5f]/15 text-[#e85f5f] text-sm px-2.5 py-1"
+            >
+              🚫 {name}
+              <button onClick={() => onRemove(name)} className="hover:text-white leading-none" title="Remove">
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <p className="mt-1.5 mb-0 text-[0.82rem] text-[#8f86a3]">
+        Ignored heroes are removed from every section entirely — Farming plan, Partial matches, Other useful heroes,
+        even plain browsing — regardless of how good a match they'd be. You can also toggle any hero's 🚫 directly
+        on its card below (once ignored, it disappears from the grid, so remove it from this list to bring it back).
+      </p>
+    </div>
+  );
+}
+
+function Section({ title, count, color, heroes, need, winsMap, dimmed, preferred, onTogglePreferred, onIgnore }) {
   if (heroes.length === 0) return null;
   return (
     <section className="mt-6 first:mt-0">
@@ -503,6 +673,7 @@ function Section({ title, count, color, heroes, need, winsMap, dimmed, preferred
             dimmed={dimmed}
             isPreferred={preferred.has(hero.name)}
             onTogglePreferred={onTogglePreferred}
+            onIgnore={onIgnore}
           />
         ))}
       </div>
@@ -558,11 +729,13 @@ function DarkCarnivalCompanion() {
   const initial = useMemo(() => decodeState(typeof window !== "undefined" ? window.location.hash : ""), []);
   const [need, setNeed] = useState(() => initial.need);
   const [preferred, setPreferred] = useState(() => initial.preferred);
+  const [ignored, setIgnored] = useState(() => initial.ignored);
   const [mode, setMode] = useState(() => initial.mode);
+  const [guaranteePreferred, setGuaranteePreferred] = useState(false);
   const [search, setSearch] = useState("");
 
   useEffect(() => {
-    const encoded = encodeState(need, preferred, mode);
+    const encoded = encodeState(need, preferred, mode, ignored);
     const newHash = encoded ? "#" + encoded : "";
     if (window.location.hash !== newHash) {
       try {
@@ -574,31 +747,55 @@ function DarkCarnivalCompanion() {
         // address bar. The Bookmark bar's "Copy link" button still works.
       }
     }
-  }, [need, preferred, mode]);
+  }, [need, preferred, ignored, mode]);
 
   const shareUrl = useMemo(() => {
-    const encoded = encodeState(need, preferred, mode);
+    const encoded = encodeState(need, preferred, mode, ignored);
     const base = typeof window !== "undefined" ? window.location.href.split("#")[0] : "";
     return encoded ? `${base}#${encoded}` : base;
-  }, [need, preferred, mode]);
+  }, [need, preferred, ignored, mode]);
 
   const setNeedFor = (name, value) => setNeed((prev) => ({ ...prev, [name]: value }));
   const clearNeeds = () => setNeed(Object.fromEntries(TICKETS.map((t) => [t.name, 0])));
 
-  const addPreferred = (name) => setPreferred((prev) => new Set(prev).add(name));
+  const removeIgnored = (name) =>
+    setIgnored((prev) => {
+      if (!prev.has(name)) return prev;
+      const next = new Set(prev);
+      next.delete(name);
+      return next;
+    });
+  const addIgnored = (name) => {
+    setIgnored((prev) => new Set(prev).add(name));
+    // A hero can't be both preferred and ignored — ignoring wins.
+    setPreferred((prev) => {
+      if (!prev.has(name)) return prev;
+      const next = new Set(prev);
+      next.delete(name);
+      return next;
+    });
+  };
+  const toggleIgnored = (name) => (ignored.has(name) ? removeIgnored(name) : addIgnored(name));
+
   const removePreferred = (name) =>
     setPreferred((prev) => {
       const next = new Set(prev);
       next.delete(name);
       return next;
     });
+  const addPreferred = (name) => {
+    setPreferred((prev) => new Set(prev).add(name));
+    removeIgnored(name);
+  };
   const togglePreferred = (name) => (preferred.has(name) ? removePreferred(name) : addPreferred(name));
+
+  const activeHeroes = useMemo(() => HEROES.filter((h) => !ignored.has(h.name)), [ignored]);
 
   const needsTotal = useMemo(() => Object.values(need).reduce((a, b) => a + b, 0), [need]);
 
   const plan = useMemo(
-    () => (needsTotal > 0 ? computePlan(need, preferred, mode) : null),
-    [need, needsTotal, preferred, mode]
+    () => (needsTotal > 0 ? computePlan(need, preferred, mode, guaranteePreferred, activeHeroes) : null),
+    [need, needsTotal, preferred, mode, guaranteePreferred, activeHeroes]
   );
   const winsMap = plan ? plan.planMap : new Map();
   const alternatesMap = plan ? plan.alternatesMap : new Map();
@@ -611,19 +808,20 @@ function DarkCarnivalCompanion() {
     sections = (
       <Section
         title="All heroes"
-        count={HEROES.length}
+        count={activeHeroes.length}
         color="#e8b84b"
-        heroes={HEROES.filter(matchesSearch)}
+        heroes={activeHeroes.filter(matchesSearch)}
         need={need}
         winsMap={winsMap}
         dimmed={false}
         preferred={preferred}
         onTogglePreferred={togglePreferred}
+        onIgnore={addIgnored}
       />
     );
   } else {
-    const usefulnessMap = new Map(HEROES.map((h) => [h.name, usefulness(h, need, mode)]));
-    const sorted = HEROES.slice().sort((a, b) => {
+    const usefulnessMap = new Map(activeHeroes.map((h) => [h.name, usefulness(h, need, mode)]));
+    const sorted = activeHeroes.slice().sort((a, b) => {
       const ua = usefulnessMap.get(a.name),
         ub = usefulnessMap.get(b.name);
       if (ub !== ua) return ub - ua;
@@ -657,6 +855,7 @@ function DarkCarnivalCompanion() {
           dimmed={false}
           preferred={preferred}
           onTogglePreferred={togglePreferred}
+          onIgnore={addIgnored}
         />
         <Section
           title="Partial matches"
@@ -668,6 +867,7 @@ function DarkCarnivalCompanion() {
           dimmed={false}
           preferred={preferred}
           onTogglePreferred={togglePreferred}
+          onIgnore={addIgnored}
         />
         <Section
           title="Other useful heroes"
@@ -679,6 +879,7 @@ function DarkCarnivalCompanion() {
           dimmed={false}
           preferred={preferred}
           onTogglePreferred={togglePreferred}
+          onIgnore={addIgnored}
         />
         <Section
           title="Not currently useful"
@@ -690,6 +891,7 @@ function DarkCarnivalCompanion() {
           dimmed={true}
           preferred={preferred}
           onTogglePreferred={togglePreferred}
+          onIgnore={addIgnored}
         />
       </>
     );
@@ -758,7 +960,15 @@ function DarkCarnivalCompanion() {
             </span>
           </div>
 
-          <PreferredHeroPicker preferred={preferred} onAdd={addPreferred} onRemove={removePreferred} />
+          <PreferredHeroPicker
+            preferred={preferred}
+            onAdd={addPreferred}
+            onRemove={removePreferred}
+            guaranteePreferred={guaranteePreferred}
+            onToggleGuarantee={setGuaranteePreferred}
+          />
+
+          <IgnoredHeroPicker ignored={ignored} onAdd={addIgnored} onRemove={removeIgnored} />
 
           {needsTotal > 0 && (
             <div className="flex items-center justify-between gap-3 mt-3 text-[0.92rem] text-[#8f86a3]">
