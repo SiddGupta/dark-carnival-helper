@@ -4,10 +4,6 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Dark Carnival Companion</title>
-<!-- Pinned to specific versions on purpose: unversioned CDN URLs (e.g. .../react@18/...)
-     silently resolve to whatever is newest, and a library shipping a breaking new
-     major version (as @babel/standalone did, jumping to 8.x) can break this page
-     with no warning. Pinning avoids that. -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
@@ -196,11 +192,6 @@ const HEROES = [
   { name: "Zeus", slug: "zuus", tickets: [FOOL, FOOL, DEVIL] },
 ];
 
-// Bookmarking: the whole app's state (ticket needs, preferred heroes, farm
-// mode) is encoded into the URL hash (e.g. #t=star:2,fool:1&h=Clockwerk&m=turbo)
-// and kept in sync as you make changes. Since this is a static file with no
-// server, the hash is the only place state can live — bookmarking the page
-// (or copying/sharing the link) captures a snapshot you can reopen exactly.
 function ticketKey(ticket) {
   return ticket.short.toLowerCase().replace(/[^a-z]/g, "");
 }
@@ -263,12 +254,6 @@ function ticketCounts(tickets) {
   return m;
 }
 
-// A regular win awards all 3 of a hero's tickets (deterministic). A turbo
-// win awards 2 of the 3, chosen randomly. By linearity of expectation, the
-// expected number of copies of a given ticket type from one turbo win is
-// exactly (2/3) * however many copies that hero has — true regardless of
-// the exact randomization mechanic (with- or without-replacement give the
-// same expectation), so this holds up without needing to simulate the roll.
 function heroYield(hero, mode) {
   const counts = ticketCounts(hero.tickets);
   if (mode !== "turbo") return counts;
@@ -284,12 +269,6 @@ function usefulness(hero, need, mode) {
   return u;
 }
 
-// Finds every hero in `pool` tied for the highest usefulness against the
-// current remaining need — not just a single winner. This is what makes
-// "2 Star needed" surface every hero that covers 2 Star tickets (Clockwerk,
-// Winter Wyvern, Enigma, Largo, ...), not only the ones with an identical
-// 3-ticket set. The alphabetically-first hero is used as the actual pick so
-// the simulation stays deterministic; the rest are recorded as alternates.
 function rankBest(pool, remaining, mode) {
   let bestU = 0;
   for (const hero of pool) {
@@ -301,14 +280,6 @@ function rankBest(pool, remaining, mode) {
   return { winner: tied[0], tied, bestU };
 }
 
-// Picks who to farm this round. Always computes the single best possible
-// usefulness across the ENTIRE roster first — a preferred hero only gets to
-// take the pick if it actually ties that top value, not just because it's
-// merely useful. This is what stops a preferred hero with 1 copy of a
-// ticket from hogging every round when some other hero has 2 or 3 copies of
-// that same ticket and would clear the need in far fewer games; the
-// preferred hero still gets used, just for the round(s) where it's genuinely
-// as good as anything else, rather than every round it's useful at all.
 function pickForRound(remaining, mode, preferredHeroes, pool) {
   const global = rankBest(pool, remaining, mode);
   if (!global) return null;
@@ -322,32 +293,6 @@ function pickForRound(remaining, mode, preferredHeroes, pool) {
   return global;
 }
 
-// Greedy heuristic: repeatedly farm whichever hero currently contributes the
-// most useful tickets toward the remaining needs (in turbo mode, "most
-// useful" means highest expected value). Preferred heroes get first pick
-// only when they're tied for the best possible option that round — see
-// pickForRound. Not a mathematically guaranteed minimum, but a strong
-// practical approximation for this kind of covering problem. In turbo mode
-// this plan is itself an expectation — actual games will vary above and
-// below it.
-//
-// When guaranteePreferred is on, every preferred hero that contributes
-// anything at all toward the ORIGINAL need gets one forced win up front,
-// before the normal greedy loop runs — even if it never once ties for the
-// best pick. This trades some efficiency (it can add a redundant game or
-// two) for a guarantee: if you starred it and it's useful for anything you
-// need, it will show up in the plan.
-//
-// `pool` is the set of heroes eligible to be picked at all — this is where
-// ignored heroes get excluded, before ranking or tie-breaking ever sees
-// them, so they can never be suggested even as a "perfect" match.
-//
-// Note on alternates: when a need spans more than one ticket type at once,
-// two tied heroes can still differ in *which* types they cover this round
-// (e.g. one leans Fool, the other leans Star) even though their totals
-// match. Swapping in an alternate is always safe for a need of a single
-// ticket type; with multiple simultaneous needs it's a good option but may
-// shift what gets covered on later steps.
 function computePlan(need, preferred, mode, guaranteePreferred, pool) {
   const remaining = { ...need };
   const planMap = new Map();
@@ -361,9 +306,6 @@ function computePlan(need, preferred, mode, guaranteePreferred, pool) {
 
   if (guaranteePreferred) {
     for (const hero of preferredHeroes) {
-      // Eligibility is checked against the ORIGINAL need, not the evolving
-      // remaining, so every preferred hero that's useful for anything gets
-      // its guaranteed game regardless of what order they're processed in.
       if (usefulness(hero, need, mode) <= 0) continue;
       const counts = heroYield(hero, mode);
       for (const [t, c] of counts) remaining[t] = Math.max(0, (remaining[t] || 0) - c);
@@ -577,16 +519,10 @@ function PreferredHeroPicker({ preferred, onAdd, onRemove, guaranteePreferred, o
           className="mt-0.5 accent-[#e8b84b]"
         />
         <span>
-          Guarantee every preferred hero appears at least once if it's useful for anything you need — even if that
-          means an extra, less-efficient game. Off by default (preferred heroes still get first pick on ties, but
-          only show up if they're truly among the best options).
+          Guarantee every preferred hero appears at least once if it's useful for anything you need, even if that
+          means an extra, less-efficient game. Off by default.
         </span>
       </label>
-      <p className="mt-1.5 mb-0 text-[0.82rem] text-[#8f86a3]">
-        Preferred heroes get first pick whenever they're tied for the most efficient option that round — they won't
-        get shoved aside by an equally-good alternative, but they also won't hog every round if some other hero gives
-        far more copies of what you need per game. You can also toggle any hero's ★ directly on its card below.
-      </p>
     </div>
   );
 }
@@ -648,9 +584,8 @@ function IgnoredHeroPicker({ ignored, onAdd, onRemove }) {
         </div>
       )}
       <p className="mt-1.5 mb-0 text-[0.82rem] text-[#8f86a3]">
-        Ignored heroes are removed from every section entirely — Farming plan, Partial matches, Other useful heroes,
-        even plain browsing — regardless of how good a match they'd be. You can also toggle any hero's 🚫 directly
-        on its card below (once ignored, it disappears from the grid, so remove it from this list to bring it back).
+        Ignored heroes are removed from every section entirely, regardless of how good a match they'd be. You can also toggle any hero's 🚫 directly
+        on its card below.
       </p>
     </div>
   );
@@ -716,11 +651,6 @@ function BookmarkBar({ shareUrl }) {
           {copied ? "Copied!" : "Copy link"}
         </button>
       </div>
-      <p className="mt-1.5 mb-0 text-[0.8rem] text-[#8f86a3]">
-        This link updates live as you change ticket needs, preferred heroes, and mode. Press Ctrl+D / Cmd+D to
-        bookmark it, or copy it to save/share — reopening it restores this exact setup. Everything's stored in the
-        link itself, nothing is saved on a server.
-      </p>
     </div>
   );
 }
@@ -742,9 +672,6 @@ function DarkCarnivalCompanion() {
         const base = window.location.pathname + window.location.search;
         window.history.replaceState(null, "", newHash ? base + newHash : base);
       } catch (e) {
-        // Some browsers restrict history.replaceState on file:// URLs in rare
-        // configurations; the app still works, it just won't auto-update the
-        // address bar. The Bookmark bar's "Copy link" button still works.
       }
     }
   }, [need, preferred, ignored, mode]);
@@ -972,12 +899,6 @@ function DarkCarnivalCompanion() {
 
           {needsTotal > 0 && (
             <div className="flex items-center justify-between gap-3 mt-3 text-[0.92rem] text-[#8f86a3]">
-              <span>
-                Recommended plan: <strong className="text-[#e8b84b]">{plan.totalWins}</strong>{" "}
-                {mode === "turbo" ? "turbo games (expected)" : "wins"} across{" "}
-                <strong className="text-[#e8b84b]">{plan.planMap.size}</strong> hero{plan.planMap.size === 1 ? "" : "es"} to cover{" "}
-                {needsTotal} needed ticket{needsTotal === 1 ? "" : "s"}.
-              </span>
               <button
                 onClick={clearNeeds}
                 className="px-3 py-1 rounded-md border border-[#3a3049] text-[#8f86a3] hover:text-[#d8d2e4] hover:border-[#8f86a3] shrink-0"
@@ -996,27 +917,6 @@ function DarkCarnivalCompanion() {
         </div>
 
         {sections}
-
-        <footer className="mt-10 pt-4 border-t border-[#3a3049] text-[0.85rem] text-[#8f86a3] space-y-1">
-          <p className="m-0">
-            A regular win awards all 3 of a hero's tickets; a regular loss awards 1 at random. A turbo win awards 2 of the
-            3 at random. This plan assumes every farmed game is a win in your selected mode — treat the game count as a
-            best case, not a guarantee. Turbo's count is additionally an expected value, since which 2 tickets you get is
-            random each game — actual games needed will vary above and below it.
-          </p>
-          <p className="m-0">
-            The farming order is a greedy best-next-hero heuristic (always farm whichever hero currently helps most,
-            with starred heroes winning ties), which is very close to optimal for this kind of problem but not
-            mathematically guaranteed minimal.
-          </p>
-          <p className="m-0">
-            "Partial matches" are heroes that were exactly as useful as an actual farming-plan pick at some step along
-            the way — real substitutes, not just heroes that happen to help a little. If you're only farming a single
-            ticket type, any of them is a fully interchangeable swap for the plan pick. If you're farming several
-            ticket types at once, a tied hero can still cover a different mix of those types, so swapping one in may
-            shift what the rest of the plan ends up needing.
-          </p>
-        </footer>
       </div>
     </div>
   );
